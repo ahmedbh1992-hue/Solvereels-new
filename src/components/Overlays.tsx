@@ -14,13 +14,15 @@ import {
   collection,
   doc,
   increment,
+  limit,
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { db, signInWithGoogle } from '../lib/firebase';
-import { COUNTRIES, LEGAL_DOCS } from '../lib/constants';
+import { db, handleFirestoreError, OperationType, signInWithGoogle } from '../lib/firebase';
+import { COUNTRIES, LEGAL_DOCS, toMillis } from '../lib/constants';
 import type { Language, LegalDocKey, ReelComment, ReelPost, UserProfile } from '../lib/types';
 import { getT } from '../lib/i18n';
 import { MediaImage } from './MediaImage';
@@ -292,7 +294,8 @@ export function CommentsSheet({
     if (!reel) return;
     const q = query(
       collection(db, 'reels', reel.id, 'comments'),
-      orderBy('createdAt', 'desc')
+      orderBy('createdAt', 'desc'),
+      limit(100)
     );
     const unsub = onSnapshot(
       q,
@@ -303,7 +306,8 @@ export function CommentsSheet({
         }));
         setComments(list);
       },
-      () => {
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, `reels/${reel.id}/comments`);
         setComments([]);
       }
     );
@@ -328,7 +332,7 @@ export function CommentsSheet({
         userName: userProfile.displayName,
         userAvatar: userProfile.photoURL,
         text: body,
-        createdAt: Date.now(),
+        createdAt: serverTimestamp(),
       };
       await addDoc(collection(db, 'reels', reel.id, 'comments'), payload);
       if (!reel.isSeed) {
@@ -380,7 +384,9 @@ export function CommentsSheet({
                     <span className="font-semibold text-white truncate">{c.userName}</span>
                     <span className="text-zinc-500">·</span>
                     <span className="text-zinc-500 font-mono-num">
-                      {new Date(c.createdAt).toLocaleDateString(lang === 'ar' ? 'ar-MA' : 'en-US')}
+                      {new Date(toMillis(c.createdAt) || Date.now()).toLocaleDateString(
+                        lang === 'ar' ? 'ar-MA' : 'en-US'
+                      )}
                     </span>
                   </div>
                   <p className="text-sm text-zinc-200 mt-1 break-words leading-relaxed">{c.text}</p>
@@ -451,7 +457,7 @@ export function ReportModal({
         reason: details.trim() ? `${reason}: ${details.trim()}` : reason,
         reporterId: userProfile.uid,
         reporterEmail: userProfile.email,
-        createdAt: Date.now(),
+        createdAt: serverTimestamp(),
         status: 'open',
       });
       onSuccess(t.reportSent);

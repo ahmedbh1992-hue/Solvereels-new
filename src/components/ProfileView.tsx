@@ -23,15 +23,22 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   updateDoc,
   where,
 } from 'firebase/firestore';
 import { db, signOutUser } from '../lib/firebase';
-import { uploadToCloudinary } from '../lib/cloudinary';
-import { MAD_PER_USD, USD_PER_1000_VIEWS, formatCompactNumber } from '../lib/constants';
+import { uploadMediaFile } from '../lib/storage';
+import {
+  MAD_PER_USD,
+  USD_PER_1000_VIEWS,
+  formatCompactNumber,
+  toMillis,
+} from '../lib/constants';
 import { getT } from '../lib/i18n';
 import type { ChatMessage, Language, ReelPost, UserProfile, WithdrawRequest } from '../lib/types';
 import { MediaImage } from './MediaImage';
@@ -106,14 +113,15 @@ export function ProfileView({
     if (!currentUser || !isOwn) return;
     const q = query(
       collection(db, 'withdrawals'),
-      where('userId', '==', currentUser.uid)
+      where('userId', '==', currentUser.uid),
+      limit(50)
     );
     const unsub = onSnapshot(
       q,
       (snap) => {
         const list = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<WithdrawRequest, 'id'>) }))
-          .sort((a, b) => b.createdAt - a.createdAt);
+          .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
         setWithdrawals(list);
       },
       () => setWithdrawals([])
@@ -127,7 +135,8 @@ export function ProfileView({
     const q = query(
       collection(db, 'chats'),
       where('threadUserId', '==', currentUser.uid),
-      orderBy('createdAt', 'asc')
+      orderBy('createdAt', 'asc'),
+      limit(100)
     );
     const unsub = onSnapshot(
       q,
@@ -196,7 +205,7 @@ export function ProfileView({
     if (!file) return;
     setUploadingAvatar(true);
     try {
-      const url = await uploadToCloudinary(file);
+      const url = await uploadMediaFile(file, 'avatars');
       setAvatarUrl(url);
       onToast(t.uploadSuccess);
     } catch (err) {
@@ -212,15 +221,20 @@ export function ProfileView({
     setSavingProfile(true);
     try {
       const cleanUser = username.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '') || currentUser.username;
-      const patch = {
+      const basePatch = {
         displayName: displayName.trim() || currentUser.displayName,
         username: cleanUser,
         bio: bio.trim(),
         photoURL: avatarUrl || currentUser.photoURL,
-        updatedAt: Date.now(),
       };
-      await updateDoc(doc(db, 'users', currentUser.uid), patch);
-      onUpdateProfile(patch);
+      await updateDoc(doc(db, 'users', currentUser.uid), {
+        ...basePatch,
+        updatedAt: serverTimestamp(),
+      });
+      onUpdateProfile({
+        ...basePatch,
+        updatedAt: Date.now(),
+      });
       setEditing(false);
       onToast(lang === 'ar' ? 'تم حفظ الملف الشخصي' : 'Profile updated');
     } finally {
@@ -241,7 +255,7 @@ export function ProfileView({
     if (!file) return;
     setUploadingProof(true);
     try {
-      const url = await uploadToCloudinary(file);
+      const url = await uploadMediaFile(file, 'proofs');
       setUserProofUrl(url);
       onToast(t.uploadSuccess);
     } catch (err) {
@@ -274,8 +288,8 @@ export function ProfileView({
         destination: destination.trim(),
         userProofUrl: userProofUrl || '',
         status: 'pending',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
       setDestination('');
       setUserProofUrl('');
@@ -298,10 +312,10 @@ export function ProfileView({
         threadUserEmail: currentUser.email,
         senderId: currentUser.uid,
         senderName: currentUser.displayName,
-        senderRole: 'member',
+        senderRole: isAdmin ? 'admin' : 'member',
         text,
         imageUrl,
-        createdAt: Date.now(),
+        createdAt: serverTimestamp(),
       });
       setChatText('');
     } finally {
@@ -314,7 +328,7 @@ export function ProfileView({
     if (!file) return;
     setUploadingChatImg(true);
     try {
-      const url = await uploadToCloudinary(file);
+      const url = await uploadMediaFile(file, 'chats');
       await handleSendChat(new Event('submit') as unknown as React.FormEvent, url);
     } catch (err) {
       onToast((err as Error).message || 'Upload failed');
@@ -774,7 +788,7 @@ export function ProfileView({
                 </div>
               ) : (
                 chatMessages.map((m) => {
-                  const mine = m.senderRole === 'member';
+                  const mine = m.senderId === currentUser?.uid;
                   return (
                     <div
                       key={m.id}

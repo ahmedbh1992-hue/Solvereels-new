@@ -270,6 +270,13 @@ export function formatCompactNumber(num: number): string {
   return String(num);
 }
 
+export function toMillis(val: number | { toMillis: () => number } | undefined | null): number {
+  if (!val) return 0;
+  if (typeof val === 'number') return val;
+  if (typeof val.toMillis === 'function') return val.toMillis();
+  return 0;
+}
+
 // Initial showcase reels rendered immediately for Guest experience
 export const SEED_REELS: ReelPost[] = [
   {

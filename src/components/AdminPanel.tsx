@@ -20,13 +20,15 @@ import {
   deleteDoc,
   doc,
   increment,
+  limit,
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { uploadToCloudinary } from '../lib/cloudinary';
+import { uploadMediaFile } from '../lib/storage';
 import { RECHARGE_PACKAGES, SUPER_ADMIN_EMAIL, detectVerifiedLink } from '../lib/constants';
 import { getT } from '../lib/i18n';
 import type {
@@ -81,7 +83,7 @@ export function AdminPanel({
     if (!open || !isSuperAdmin) return;
 
     const uWithdraw = onSnapshot(
-      query(collection(db, 'withdrawals'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'withdrawals'), orderBy('createdAt', 'desc'), limit(100)),
       (snap) => {
         setWithdrawals(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<WithdrawRequest, 'id'>) }))
@@ -91,7 +93,7 @@ export function AdminPanel({
     );
 
     const uChats = onSnapshot(
-      query(collection(db, 'chats'), orderBy('createdAt', 'asc')),
+      query(collection(db, 'chats'), orderBy('createdAt', 'asc'), limit(100)),
       (snap) => {
         setAllChats(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ChatMessage, 'id'>) }))
@@ -101,7 +103,7 @@ export function AdminPanel({
     );
 
     const uMods = onSnapshot(
-      query(collection(db, 'moderators'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'moderators'), orderBy('createdAt', 'desc'), limit(100)),
       (snap) => {
         setMods(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ModeratorEntry, 'id'>) }))
@@ -127,6 +129,7 @@ export function AdminPanel({
     try {
       await updateDoc(doc(db, 'reels', reelId), {
         creditClicks: increment(Math.round(amount)),
+        updatedAt: serverTimestamp(),
       });
       onToast(lang === 'ar' ? `تم شحن +${amount} نقرة بنجاح` : `Added +${amount} clicks`);
       setCustomClicks((prev) => ({ ...prev, [reelId]: '' }));
@@ -140,6 +143,7 @@ export function AdminPanel({
     await updateDoc(doc(db, 'reels', reel.id), {
       promoAdminVerified: nextVal,
       promoVerified: nextVal || detectVerifiedLink(reel.promoLink).autoVerified,
+      updatedAt: serverTimestamp(),
     });
     onToast(
       nextVal
@@ -157,7 +161,7 @@ export function AdminPanel({
     if (!file) return;
     setUploadingProofId(wId);
     try {
-      const url = await uploadToCloudinary(file);
+      const url = await uploadMediaFile(file, 'proofs');
       setProofUrls((p) => ({ ...p, [wId]: url }));
       onToast(t.uploadSuccess);
     } catch (err) {
@@ -172,7 +176,7 @@ export function AdminPanel({
       status,
       adminNote: adminNotes[w.id] ?? w.adminNote ?? '',
       adminProofUrl: proofUrls[w.id] ?? w.adminProofUrl ?? '',
-      updatedAt: Date.now(),
+      updatedAt: serverTimestamp(),
     });
     onToast(status === 'approved' ? t.statusApproved : t.statusRejected);
   };
@@ -207,7 +211,7 @@ export function AdminPanel({
       senderRole: 'admin',
       text,
       imageUrl,
-      createdAt: Date.now(),
+      createdAt: serverTimestamp(),
     });
     setReplyText('');
   };
@@ -217,7 +221,7 @@ export function AdminPanel({
     if (!file) return;
     setUploadingChatImg(true);
     try {
-      const url = await uploadToCloudinary(file);
+      const url = await uploadMediaFile(file, 'chats');
       await handleAdminReply(new Event('submit') as unknown as React.FormEvent, url);
     } catch (err) {
       onToast((err as Error).message || 'Upload failed');
@@ -235,7 +239,7 @@ export function AdminPanel({
       role: 'moderator',
       active: true,
       addedBy: currentUser.email,
-      createdAt: Date.now(),
+      createdAt: serverTimestamp(),
     });
     setModEmail('');
     setModName('');

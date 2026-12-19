@@ -1,0 +1,214 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated SolveReels creator account and private wallet metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_.\\-]+$" },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "bio": { "type": "string", "maxLength": 300 },
+        "followingIds": { "type": "array", "description": "Bounded list of followed creator IDs (max 500)." },
+        "savedReelIds": { "type": "array", "description": "Bounded list of saved reel IDs (max 500)." },
+        "likedReelIds": { "type": "array", "description": "Bounded list of liked reel IDs (max 1000)." },
+        "bonusBalanceUsd": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "username", "createdAt", "updatedAt"]
+    },
+    "ReelPost": {
+      "title": "ReelPost",
+      "description": "Short-form vertical reel with optional promotional link banner and 25 free clicks quota.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorUsername": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "authorAvatar": { "type": "string", "maxLength": 1000 },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "mediaType": { "type": "string", "enum": ["video", "image"] },
+        "posterUrl": { "type": "string", "maxLength": 1500 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "caption": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "likes": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "saves": { "type": "number" },
+        "views": { "type": "number" },
+        "promoEnabled": { "type": "boolean" },
+        "promoTitle": { "type": "string", "maxLength": 120 },
+        "promoImage": { "type": "string", "maxLength": 1500 },
+        "promoCode": { "type": "string", "maxLength": 60 },
+        "promoLink": { "type": "string", "maxLength": 1000 },
+        "promoVerified": { "type": "boolean" },
+        "promoAdminVerified": { "type": "boolean" },
+        "promoPlatformName": { "type": "string", "maxLength": 120 },
+        "promoType": { "type": "string", "enum": ["store", "cpagrip", "app", "other"] },
+        "promoClicks": { "type": "number" },
+        "freeClickLimit": { "type": "number" },
+        "creditClicks": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "authorUsername",
+        "mediaUrl",
+        "mediaType",
+        "title",
+        "category",
+        "country",
+        "likes",
+        "commentsCount",
+        "saves",
+        "views",
+        "promoEnabled",
+        "promoClicks",
+        "freeClickLimit",
+        "creditClicks",
+        "createdAt"
+      ]
+    },
+    "ReelComment": {
+      "title": "ReelComment",
+      "description": "Comment on a specific reel post.",
+      "type": "object",
+      "properties": {
+        "reelId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userAvatar": { "type": "string", "maxLength": 1000 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reelId", "userId", "userName", "text", "createdAt"]
+    },
+    "GuideArticle": {
+      "title": "GuideArticle",
+      "description": "SEO guide and tutorial article with real view counter.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "titleAr": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEn": { "type": "string", "maxLength": 160 },
+        "excerptAr": { "type": "string", "maxLength": 400 },
+        "excerptEn": { "type": "string", "maxLength": 400 },
+        "contentAr": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "contentEn": { "type": "string", "maxLength": 20000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "coverImage": { "type": "string", "maxLength": 1500 },
+        "views": { "type": "number" },
+        "readMinutes": { "type": "number" },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleAr", "contentAr", "category", "views", "readMinutes", "createdAt"]
+    },
+    "WithdrawRequest": {
+      "title": "WithdrawRequest",
+      "description": "Creator withdrawal request in MAD or USDT with optional proof images.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "userName": { "type": "string", "maxLength": 80 },
+        "amountUsd": { "type": "number" },
+        "method": { "type": "string", "enum": ["MAD", "USDT"] },
+        "destination": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "userProofUrl": { "type": "string", "maxLength": 1500 },
+        "adminProofUrl": { "type": "string", "maxLength": 1500 },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "userName", "amountUsd", "method", "destination", "status", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Support chat message between a member and the Super Admin.",
+      "type": "object",
+      "properties": {
+        "threadUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "threadUserName": { "type": "string", "maxLength": 80 },
+        "threadUserEmail": { "type": "string", "maxLength": 200 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "senderRole": { "type": "string", "enum": ["admin", "member"] },
+        "text": { "type": "string", "maxLength": 2000 },
+        "imageUrl": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadUserId", "threadUserName", "threadUserEmail", "senderId", "senderName", "senderRole", "createdAt"]
+    },
+    "ModeratorEntry": {
+      "title": "ModeratorEntry",
+      "description": "Appointed SolveReels moderator entry managed exclusively by Super Admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["moderator"] },
+        "active": { "type": "boolean" },
+        "addedBy": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "active", "addedBy", "createdAt"]
+    },
+    "ReportItem": {
+      "title": "ReportItem",
+      "description": "Content report submitted by a signed-in user for admin review.",
+      "type": "object",
+      "properties": {
+        "reelId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reelTitle": { "type": "string", "maxLength": 140 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterEmail": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reelId", "reelTitle", "reason", "reporterId", "reporterEmail", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and wallet metadata isolated to owner and Super Admin."
+    },
+    "/reels/{reelId}": {
+      "schema": { "$ref": "#/entities/ReelPost" },
+      "description": "Publicly readable short video reels with owner-only edit/delete and admin click recharge."
+    },
+    "/reels/{reelId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/ReelComment" },
+      "description": "Publicly readable comments linked to parent reel document."
+    },
+    "/guides/{guideId}": {
+      "schema": { "$ref": "#/entities/GuideArticle" },
+      "description": "Publicly readable SEO articles with admin publishing and view counter."
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawRequest" },
+      "description": "Payout requests readable only by owning creator and Super Admin."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Direct support messages scoped strictly to threadUserId and Super Admin."
+    },
+    "/moderators/{modId}": {
+      "schema": { "$ref": "#/entities/ModeratorEntry" },
+      "description": "Moderator roster managed exclusively by Super Admin."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ReportItem" },
+      "description": "Abuse reports creatable by signed-in users and triaged by Super Admin."
+    }
+  }
+}

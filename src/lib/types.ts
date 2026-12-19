@@ -1,6 +1,9 @@
+import type { Timestamp } from 'firebase/firestore';
+
 export type Language = 'ar' | 'en';
 export type AppTab = 'reels' | 'guides' | 'publish' | 'profile';
 export type LegalDocKey = 'privacy' | 'terms' | 'disclaimer';
+export type DateValue = number | Timestamp;
 
 export interface ReelPost {
   id: string;
@@ -20,7 +23,8 @@ export interface ReelPost {
   commentsCount: number;
   saves: number;
   views: number;
-  createdAt: number;
+  createdAt: DateValue;
+  updatedAt?: DateValue;
   // Promotional card fields
   promoEnabled: boolean;
   promoTitle?: string;
@@ -44,7 +48,7 @@ export interface ReelComment {
   userName: string;
   userAvatar: string;
   text: string;
-  createdAt: number;
+  createdAt: DateValue;
 }
 
 export interface UserProfile {
@@ -58,8 +62,8 @@ export interface UserProfile {
   savedReelIds: string[];
   likedReelIds: string[];
   bonusBalanceUsd: number;
-  createdAt: number;
-  updatedAt: number;
+  createdAt: DateValue;
+  updatedAt: DateValue;
 }
 
 export interface GuideArticle {
@@ -76,7 +80,8 @@ export interface GuideArticle {
   views: number;
   readMinutes: number;
   authorName: string;
-  createdAt: number;
+  createdAt: DateValue;
+  updatedAt?: DateValue;
   isSeed?: boolean;
 }
 
@@ -87,13 +92,13 @@ export interface WithdrawRequest {
   userName: string;
   amountUsd: number;
   method: 'MAD' | 'USDT';
-  destination: string; // RIB / CIH / Wafacash info or TRC20 address
+  destination: string;
   userProofUrl?: string;
   adminProofUrl?: string;
   adminNote?: string;
   status: 'pending' | 'approved' | 'rejected';
-  createdAt: number;
-  updatedAt: number;
+  createdAt: DateValue;
+  updatedAt: DateValue;
 }
 
 export interface ChatMessage {
@@ -106,7 +111,7 @@ export interface ChatMessage {
   senderRole: 'admin' | 'member';
   text: string;
   imageUrl?: string;
-  createdAt: number;
+  createdAt: DateValue;
 }
 
 export interface ModeratorEntry {
@@ -116,7 +121,7 @@ export interface ModeratorEntry {
   role: 'moderator';
   active: boolean;
   addedBy: string;
-  createdAt: number;
+  createdAt: DateValue;
 }
 
 export interface ReportItem {
@@ -126,6 +131,6 @@ export interface ReportItem {
   reason: string;
   reporterId: string;
   reporterEmail: string;
-  createdAt: number;
+  createdAt: DateValue;
   status: 'open' | 'resolved';
 }

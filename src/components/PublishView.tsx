@@ -8,9 +8,9 @@ import {
   Image as ImageIcon,
   X,
 } from 'lucide-react';
-import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { uploadToCloudinary } from '../lib/cloudinary';
+import { uploadMediaFile } from '../lib/storage';
 import {
   CATEGORIES,
   COUNTRIES,
@@ -88,7 +88,7 @@ export function PublishView({
     setError('');
     setUploadingMedia(true);
     try {
-      const url = await uploadToCloudinary(file);
+      const url = await uploadMediaFile(file, 'reels');
       setMediaUrl(url);
       setMediaType(file.type.startsWith('video') ? 'video' : 'image');
       onToast(t.uploadSuccess);
@@ -104,7 +104,7 @@ export function PublishView({
     if (!file) return;
     setUploadingPromoImg(true);
     try {
-      const url = await uploadToCloudinary(file);
+      const url = await uploadMediaFile(file, 'promos');
       setPromoImage(url);
       onToast(t.uploadSuccess);
     } catch (err) {
@@ -148,6 +148,7 @@ export function PublishView({
           promoVerified: verifiedMeta.verified || Boolean(editingReel.promoAdminVerified),
           promoPlatformName: verifiedMeta.platformName,
           promoType: verifiedMeta.type,
+          updatedAt: serverTimestamp(),
         });
         onToast(lang === 'ar' ? 'تم تحديث المنشور بنجاح' : 'Post updated successfully');
         onCancelEdit();
@@ -170,7 +171,7 @@ export function PublishView({
           commentsCount: 0,
           saves: 0,
           views: 1,
-          createdAt: Date.now(),
+          createdAt: serverTimestamp(),
           promoEnabled: promoEnabled && Boolean(normalizedLink),
           promoTitle: promoTitle.trim(),
           promoCode: promoCode.trim(),

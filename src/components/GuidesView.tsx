@@ -10,10 +10,10 @@ import {
   X,
   Upload,
 } from 'lucide-react';
-import { addDoc, collection, doc, increment, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, increment, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { uploadToCloudinary } from '../lib/cloudinary';
-import { formatCompactNumber, getCategoryLabel } from '../lib/constants';
+import { uploadMediaFile } from '../lib/storage';
+import { formatCompactNumber, getCategoryLabel, toMillis } from '../lib/constants';
 import { getT } from '../lib/i18n';
 import type { GuideArticle, Language, LegalDocKey } from '../lib/types';
 import { MediaImage } from './MediaImage';
@@ -75,7 +75,7 @@ export function GuidesView({
         headline: title,
         description: excerpt,
         author: { '@type': 'Person', name: selected.authorName },
-        datePublished: new Date(selected.createdAt).toISOString(),
+        datePublished: new Date(toMillis(selected.createdAt) || Date.now()).toISOString(),
         image: selected.coverImage,
       });
     } else {
@@ -108,7 +108,7 @@ export function GuidesView({
     if (!file) return;
     setUploading(true);
     try {
-      const url = await uploadToCloudinary(file);
+      const url = await uploadMediaFile(file, 'guides');
       setCoverImage(url);
       onToast(t.uploadSuccess);
     } catch (err) {
@@ -136,7 +136,7 @@ export function GuidesView({
         views: 1,
         readMinutes: Math.max(2, Math.round(contentAr.trim().split(/\s+/).length / 180)),
         authorName: 'SolveReels Admin',
-        createdAt: Date.now(),
+        createdAt: serverTimestamp(),
       });
       setTitleAr('');
       setTitleEn('');

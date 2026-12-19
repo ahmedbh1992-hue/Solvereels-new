@@ -9,14 +9,16 @@ import {
   getDoc,
   getDocs,
   increment,
+  limit,
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   setDoc,
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { auth, checkGoogleRedirectResult, db } from './lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from './lib/firebase';
 import { APP_SHARE_URL, SEED_GUIDES, SEED_REELS, SUPER_ADMIN_EMAIL } from './lib/constants';
 import { getT } from './lib/i18n';
 import type {
@@ -90,11 +92,6 @@ export default function App() {
     localStorage.setItem('solvereels_lang', lang);
   }, [lang]);
 
-  // Handle Google redirect sign-in result if popup fell back to redirect
-  useEffect(() => {
-    checkGoogleRedirectResult();
-  }, []);
-
   // Subscribe to Firebase Auth & hydrate user profile from Firestore
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
@@ -113,22 +110,28 @@ export default function App() {
             .toLowerCase()
             .replace(/[^a-z0-9_.-]/g, '')
             .slice(0, 20);
-          const newProfile: UserProfile = {
+          const baseProfile = {
             uid: fbUser.uid,
             email: fbUser.email || '',
             displayName: fbUser.displayName || baseUsername,
             username: baseUsername || `user_${fbUser.uid.slice(0, 5)}`,
             photoURL: fbUser.photoURL || '/src/assets/images/creator_avatar_1797700875868.jpg',
             bio: '',
-            followingIds: [],
-            savedReelIds: [],
-            likedReelIds: [],
+            followingIds: [] as string[],
+            savedReelIds: [] as string[],
+            likedReelIds: [] as string[],
             bonusBalanceUsd: 0,
+          };
+          await setDoc(userRef, {
+            ...baseProfile,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          setCurrentUser({
+            ...baseProfile,
             createdAt: Date.now(),
             updatedAt: Date.now(),
-          };
-          await setDoc(userRef, newProfile);
-          setCurrentUser(newProfile);
+          });
         }
       } catch {
         setCurrentUser({
@@ -152,7 +155,7 @@ export default function App() {
 
   // Subscribe to Reels collection
   useEffect(() => {
-    const q = query(collection(db, 'reels'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'reels'), orderBy('createdAt', 'desc'), limit(50));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -160,7 +163,8 @@ export default function App() {
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ReelPost, 'id'>) }))
         );
       },
-      () => {
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'reels');
         setLiveReels([]);
       }
     );
@@ -169,7 +173,7 @@ export default function App() {
 
   // Subscribe to SEO Guides collection
   useEffect(() => {
-    const q = query(collection(db, 'guides'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'guides'), orderBy('createdAt', 'desc'), limit(50));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -177,7 +181,8 @@ export default function App() {
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<GuideArticle, 'id'>) }))
         );
       },
-      () => {
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'guides');
         setLiveGuides([]);
       }
     );
@@ -208,7 +213,7 @@ export default function App() {
       if (!clean) return;
       try {
         const snap = await getDocs(
-          query(collection(db, 'users'), where('username', '==', clean))
+          query(collection(db, 'users'), where('username', '==', clean), limit(1))
         );
         if (!snap.empty) {
           setViewingProfile(snap.docs[0].data() as UserProfile);
@@ -332,6 +337,7 @@ export default function App() {
     }
     await updateDoc(doc(db, 'users', currentUser.uid), {
       likedReelIds: alreadyLiked ? arrayRemove(reel.id) : arrayUnion(reel.id),
+      updatedAt: serverTimestamp(),
     }).catch(() => {});
   };
 
@@ -361,6 +367,7 @@ export default function App() {
     }
     await updateDoc(doc(db, 'users', currentUser.uid), {
       savedReelIds: alreadySaved ? arrayRemove(reel.id) : arrayUnion(reel.id),
+      updatedAt: serverTimestamp(),
     }).catch(() => {});
     showToast(alreadySaved ? (lang === 'ar' ? 'تمت الإزالة من المحفوظات' : 'Removed from saved') : t.saved);
   };
@@ -377,6 +384,7 @@ export default function App() {
     setCurrentUser({ ...currentUser, followingIds: nextIds });
     await updateDoc(doc(db, 'users', currentUser.uid), {
       followingIds: isFollowing ? arrayRemove(authorId) : arrayUnion(authorId),
+      updatedAt: serverTimestamp(),
     }).catch(() => {});
     showToast(isFollowing ? (lang === 'ar' ? 'تم إلغاء المتابعة' : 'Unfollowed') : t.following);
   };

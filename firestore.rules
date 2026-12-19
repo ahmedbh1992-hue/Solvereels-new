@@ -1,0 +1,421 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'ham.loumani@gmail.com';
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isBoundedStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'username', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'username', 'photoURL', 'bio',
+          'followingIds', 'savedReelIds', 'likedReelIds', 'bonusBalanceUsd',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isStringBounded(data.email, 3, 200)
+        && isStringBounded(data.displayName, 1, 80)
+        && isStringBounded(data.username, 1, 40)
+        && data.username.matches('^[a-zA-Z0-9_.\\-]+$')
+        && isOptionalString(data, 'photoURL', 1000)
+        && isOptionalString(data, 'bio', 300)
+        && (!('followingIds' in data) || isBoundedStringList(data.followingIds, 500))
+        && (!('savedReelIds' in data) || isBoundedStringList(data.savedReelIds, 500))
+        && (!('likedReelIds' in data) || isBoundedStringList(data.likedReelIds, 1000))
+        && (!('bonusBalanceUsd' in data) || (data.bonusBalanceUsd is number && data.bonusBalanceUsd >= 0 && data.bonusBalanceUsd <= 1000000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReelPost(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'authorUsername', 'mediaUrl', 'mediaType',
+          'title', 'category', 'country', 'likes', 'commentsCount', 'saves',
+          'views', 'promoEnabled', 'promoClicks', 'freeClickLimit', 'creditClicks',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'authorId', 'authorName', 'authorUsername', 'authorEmail', 'authorAvatar',
+          'mediaUrl', 'mediaType', 'posterUrl', 'title', 'caption', 'category',
+          'country', 'likes', 'commentsCount', 'saves', 'views', 'promoEnabled',
+          'promoTitle', 'promoImage', 'promoCode', 'promoLink', 'promoVerified',
+          'promoAdminVerified', 'promoPlatformName', 'promoType', 'promoClicks',
+          'freeClickLimit', 'creditClicks', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.authorId)
+        && isStringBounded(data.authorName, 1, 80)
+        && isStringBounded(data.authorUsername, 1, 40)
+        && isOptionalString(data, 'authorEmail', 200)
+        && isOptionalString(data, 'authorAvatar', 1000)
+        && isStringBounded(data.mediaUrl, 1, 1500)
+        && data.mediaType in ['video', 'image']
+        && isOptionalString(data, 'posterUrl', 1500)
+        && isStringBounded(data.title, 1, 120)
+        && isOptionalString(data, 'caption', 500)
+        && isStringBounded(data.category, 1, 40)
+        && isStringBounded(data.country, 2, 10)
+        && data.likes is number && data.likes >= 0
+        && data.commentsCount is number && data.commentsCount >= 0
+        && data.saves is number && data.saves >= 0
+        && data.views is number && data.views >= 0
+        && data.promoEnabled is bool
+        && isOptionalString(data, 'promoTitle', 120)
+        && isOptionalString(data, 'promoImage', 1500)
+        && isOptionalString(data, 'promoCode', 60)
+        && isOptionalString(data, 'promoLink', 1000)
+        && isOptionalBool(data, 'promoVerified')
+        && isOptionalBool(data, 'promoAdminVerified')
+        && isOptionalString(data, 'promoPlatformName', 120)
+        && (!('promoType' in data) || data.promoType in ['store', 'cpagrip', 'app', 'other'])
+        && data.promoClicks is number && data.promoClicks >= 0
+        && data.freeClickLimit is number && data.freeClickLimit >= 0 && data.freeClickLimit <= 1000
+        && data.creditClicks is number && data.creditClicks >= 0 && data.creditClicks <= 10000000
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidReelComment(data) {
+      return data.keys().hasAll(['reelId', 'userId', 'userName', 'text', 'createdAt'])
+        && data.keys().hasOnly(['reelId', 'userId', 'userName', 'userAvatar', 'text', 'createdAt'])
+        && isValidId(data.reelId)
+        && isValidId(data.userId)
+        && isStringBounded(data.userName, 1, 80)
+        && isOptionalString(data, 'userAvatar', 1000)
+        && isStringBounded(data.text, 1, 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGuideArticle(data) {
+      return data.keys().hasAll(['slug', 'titleAr', 'contentAr', 'category', 'views', 'readMinutes', 'createdAt'])
+        && data.keys().hasOnly([
+          'slug', 'titleAr', 'titleEn', 'excerptAr', 'excerptEn',
+          'contentAr', 'contentEn', 'category', 'coverImage', 'views',
+          'readMinutes', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && isStringBounded(data.slug, 1, 120)
+        && isStringBounded(data.titleAr, 1, 160)
+        && isOptionalString(data, 'titleEn', 160)
+        && isOptionalString(data, 'excerptAr', 400)
+        && isOptionalString(data, 'excerptEn', 400)
+        && isStringBounded(data.contentAr, 1, 20000)
+        && isOptionalString(data, 'contentEn', 20000)
+        && isStringBounded(data.category, 1, 40)
+        && isOptionalString(data, 'coverImage', 1500)
+        && data.views is number && data.views >= 0
+        && data.readMinutes is number && data.readMinutes >= 1 && data.readMinutes <= 120
+        && isOptionalString(data, 'authorName', 80)
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidWithdrawRequest(data) {
+      return data.keys().hasAll([
+          'userId', 'userEmail', 'userName', 'amountUsd', 'method',
+          'destination', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'userEmail', 'userName', 'amountUsd', 'method',
+          'destination', 'userProofUrl', 'adminProofUrl', 'adminNote',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isStringBounded(data.userEmail, 3, 200)
+        && isStringBounded(data.userName, 1, 80)
+        && data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 100000
+        && data.method in ['MAD', 'USDT']
+        && isStringBounded(data.destination, 3, 200)
+        && isOptionalString(data, 'userProofUrl', 1500)
+        && isOptionalString(data, 'adminProofUrl', 1500)
+        && isOptionalString(data, 'adminNote', 500)
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'threadUserId', 'threadUserName', 'threadUserEmail',
+          'senderId', 'senderName', 'senderRole', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'threadUserId', 'threadUserName', 'threadUserEmail',
+          'senderId', 'senderName', 'senderRole', 'text', 'imageUrl', 'createdAt'
+        ])
+        && isValidId(data.threadUserId)
+        && isStringBounded(data.threadUserName, 1, 80)
+        && isStringBounded(data.threadUserEmail, 3, 200)
+        && isValidId(data.senderId)
+        && isStringBounded(data.senderName, 1, 80)
+        && data.senderRole in ['admin', 'member']
+        && isOptionalString(data, 'text', 2000)
+        && isOptionalString(data, 'imageUrl', 1500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidModeratorEntry(data) {
+      return data.keys().hasAll(['email', 'name', 'role', 'active', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'name', 'role', 'active', 'addedBy', 'createdAt'])
+        && isStringBounded(data.email, 3, 200)
+        && isStringBounded(data.name, 1, 80)
+        && data.role == 'moderator'
+        && data.active is bool
+        && isStringBounded(data.addedBy, 3, 200)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReportItem(data) {
+      return data.keys().hasAll(['reelId', 'reelTitle', 'reason', 'reporterId', 'reporterEmail', 'status', 'createdAt'])
+        && data.keys().hasOnly(['reelId', 'reelTitle', 'reason', 'reporterId', 'reporterEmail', 'status', 'createdAt'])
+        && isValidId(data.reelId)
+        && isStringBounded(data.reelTitle, 1, 140)
+        && isStringBounded(data.reason, 1, 600)
+        && isValidId(data.reporterId)
+        && isStringBounded(data.reporterEmail, 3, 200)
+        && data.status in ['open', 'resolved']
+        && data.createdAt is timestamp;
+    }
+
+    // ---- /users/{userId} (PII Isolated to Owner & Admin) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && (!('bonusBalanceUsd' in incoming()) || incoming().bonusBalanceUsd == 0)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'bonusBalanceUsd', 'displayName', 'username', 'bio', 'photoURL', 'updatedAt'
+          ]))
+          || (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'username', 'photoURL', 'bio',
+            'followingIds', 'savedReelIds', 'likedReelIds', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---- /reels/{reelId} (Public Guest Read, Verified Publish, Tightly Bounded Counters) ----
+    match /reels/{reelId} {
+      allow get: if isValidId(reelId);
+      allow list: if true;
+      allow create: if isValidId(reelId)
+        && isVerifiedUser()
+        && isValidReelPost(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().freeClickLimit == 25
+        && incoming().creditClicks == 0
+        && incoming().promoClicks == 0
+        && incoming().likes == 0
+        && incoming().commentsCount == 0
+        && incoming().saves == 0
+        && incoming().views == 1
+        && (!('promoAdminVerified' in incoming()) || incoming().promoAdminVerified == false)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reelId)
+        && isValidReelPost(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Admin: recharge creditClicks or toggle manual link verification
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'creditClicks', 'promoAdminVerified', 'promoVerified', 'freeClickLimit', 'updatedAt'
+          ]))
+          // Owner: edit reel content (cannot tamper quotas, credits, counters, or admin verification)
+          || (isVerifiedUser() && request.auth.uid == existing().authorId && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mediaUrl', 'mediaType', 'posterUrl', 'title', 'caption', 'category', 'country',
+            'promoEnabled', 'promoTitle', 'promoImage', 'promoCode', 'promoLink',
+            'promoVerified', 'promoPlatformName', 'promoType', 'updatedAt'
+          ]))
+          // Verified user interactions: like/save (+1 or -1) or comment (+1)
+          || (isVerifiedUser() && incoming().diff(existing()).affectedKeys().hasOnly(['likes'])
+              && (incoming().likes == existing().likes + 1 || incoming().likes == existing().likes - 1))
+          || (isVerifiedUser() && incoming().diff(existing()).affectedKeys().hasOnly(['saves'])
+              && (incoming().saves == existing().saves + 1 || incoming().saves == existing().saves - 1))
+          || (isVerifiedUser() && incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount'])
+              && incoming().commentsCount == existing().commentsCount + 1)
+          // Public/guest organic view (+1) or promo link click (+1 strictly within remaining quota)
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['views'])
+              && incoming().views == existing().views + 1)
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['promoClicks'])
+              && incoming().promoClicks == existing().promoClicks + 1
+              && existing().promoClicks < (existing().freeClickLimit + existing().creditClicks))
+        );
+      allow delete: if isValidId(reelId) && isVerifiedUser()
+        && (request.auth.uid == existing().authorId || isAdmin());
+
+      // ---- /reels/{reelId}/comments/{commentId} ----
+      match /comments/{commentId} {
+        allow get: if isValidId(reelId) && isValidId(commentId);
+        allow list: if isValidId(reelId);
+        allow create: if isValidId(reelId)
+          && isValidId(commentId)
+          && isVerifiedUser()
+          && isValidReelComment(incoming())
+          && incoming().reelId == reelId
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/reels/$(reelId));
+        allow delete: if isValidId(reelId)
+          && isValidId(commentId)
+          && isVerifiedUser()
+          && (request.auth.uid == existing().userId || isAdmin());
+      }
+    }
+
+    // ---- /guides/{guideId} (Public Guest Read, Admin Write, +1 View Counter) ----
+    match /guides/{guideId} {
+      allow get: if isValidId(guideId);
+      allow list: if true;
+      allow create: if isValidId(guideId)
+        && isAdmin()
+        && isValidGuideArticle(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(guideId)
+        && isValidGuideArticle(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'slug', 'titleAr', 'titleEn', 'excerptAr', 'excerptEn',
+            'contentAr', 'contentEn', 'category', 'coverImage', 'readMinutes',
+            'authorName', 'views', 'updatedAt'
+          ]))
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['views'])
+              && incoming().views == existing().views + 1)
+        );
+      allow delete: if isValidId(guideId) && isAdmin();
+    }
+
+    // ---- /withdrawals/{withdrawalId} (Owner & Admin Only, Terminal State Locked) ----
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && isVerifiedUser()
+        && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(withdrawalId)
+        && isVerifiedUser()
+        && isValidWithdrawRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && (!('adminProofUrl' in incoming()) || incoming().adminProofUrl == '')
+        && (!('adminNote' in incoming()) || incoming().adminNote == '')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(withdrawalId)
+        && isAdmin()
+        && isValidWithdrawRequest(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNote', 'adminProofUrl', 'updatedAt'
+        ]);
+      allow delete: if isValidId(withdrawalId) && isAdmin();
+    }
+
+    // ---- /chats/{chatId} (Scoped Strictly to threadUserId & Admin) ----
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && isVerifiedUser()
+        && (existing().threadUserId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser()
+        && (resource.data.threadUserId == request.auth.uid || isAdmin());
+      allow create: if isValidId(chatId)
+        && isVerifiedUser()
+        && isValidChatMessage(incoming())
+        && incoming().senderId == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          (isAdmin() && incoming().senderRole == 'admin')
+          || (!isAdmin() && incoming().senderRole == 'member' && incoming().threadUserId == request.auth.uid)
+        );
+      allow delete: if isValidId(chatId) && isAdmin();
+    }
+
+    // ---- /moderators/{modId} (Super Admin Only) ----
+    match /moderators/{modId} {
+      allow get: if isValidId(modId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(modId)
+        && isAdmin()
+        && isValidModeratorEntry(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(modId)
+        && isAdmin()
+        && isValidModeratorEntry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'name']);
+      allow delete: if isValidId(modId) && isAdmin();
+    }
+
+    // ---- /reports/{reportId} (Signed-in Create, Admin Triage) ----
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidReportItem(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidReportItem(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+  }
+}
