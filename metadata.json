@@ -1,0 +1,6 @@
+{
+  "name": "SolveReels",
+  "description": "Short-form video discovery app featuring smart hacks, verified product promo links, creator earnings, and SEO guides in Arabic and English.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
